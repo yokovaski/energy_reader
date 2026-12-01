@@ -19,6 +19,13 @@ class EnergyPortalSender(threading.Thread):
         self.key = config["key"]
         self.name = config["name"]
         self.max_batch_size = config["max_batch_size"]
+        # Optional, for a portal that may be offline for days (a test server): keep only the newest
+        # max_queue_size messages, so the queues cannot fill this device's memory. Unset: unlimited.
+        self.max_queue_size = config.get("max_queue_size")
+        # A rejected key normally stops everything (stop_event is shared by all senders). Set it to
+        # false for a portal that must not take the others down: it then retries after a pause.
+        self.stop_on_unauthorized = config.get("stop_on_unauthorized", True)
+        self.unauthorized_pause = 300
         self.store_energy_url = self.base_url + "/api/v3/energy"
         self.backup_file = "backup"
 
@@ -122,8 +129,14 @@ class EnergyPortalSender(threading.Thread):
                 return
 
             if response.status_code == requests.codes.unauthorized:
-                self.logger.error('Could not authorize with given key')
-                self.stop_event.set()
+                if self.stop_on_unauthorized:
+                    self.logger.error('Could not authorize with given key')
+                    self.stop_event.set()
+                    return
+
+                self.logger.error(f'Could not authorize with given key, retrying in {self.unauthorized_pause} seconds')
+                self.store_messages_in_retry_queue(messages)
+                self.stop_event.wait(self.unauthorized_pause)  # returns at once on shutdown
                 return
 
             # .text, not .json(): a restarting portal answers with HTML, and a parse error here lost the batch
@@ -142,4 +155,4 @@ class EnergyPortalSender(threading.Thread):
         self.logger.debug(f'Storing {len(messages)} in de retry queue')
 
         for message in messages:
-            self.retry_data_queue.put(json.dumps(message))
+            self.retry_data_queue.put(json.dumps(message), self.max_queue_size)

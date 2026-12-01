@@ -16,8 +16,10 @@ class FakeRedisQueue:
     def empty(self):
         return not self.items
 
-    def put(self, item):
+    def put(self, item, max_size=None):
         self.items.append(item)
+        if max_size:
+            self.items = self.items[-max_size:]
 
     def get(self, block=True, timeout=None):
         return str(self.items.pop(0)).encode('utf-8') if self.items else None

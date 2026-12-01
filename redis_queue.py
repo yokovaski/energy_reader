@@ -16,9 +16,12 @@ class RedisQueue(object):
         """Return True if the queue is empty, False otherwise."""
         return self.qsize() == 0
 
-    def put(self, item):
-        """Put item into the queue."""
+    def put(self, item, max_size=None):
+        """Put item into the queue. With max_size, only the newest max_size items are kept."""
         self.__db.rpush(self.key, item)
+
+        if max_size:
+            self.__db.ltrim(self.key, -max_size, -1)
 
     def get(self, block=True, timeout=None):
         """Remove and return an item from the queue.

@@ -9,6 +9,14 @@
 ## Configuration
 * Set the parameters in config.json
 
+### Optional settings per entry in `energy_portals`
+For a portal that is allowed to be offline or misconfigured, such as a test server, without affecting the others:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `max_queue_size` | unlimited | Keep only the newest N messages in this portal's Redis queues, so a portal that is down for days cannot fill the device's memory. At one reading per 15 seconds, 8640 is about 36 hours. |
+| `stop_on_unauthorized` | `true` | A 401 (rejected key) stops all senders and exits. With `false`, only this portal's sender pauses for 5 minutes and retries, and the batch is kept. |
+
 ## start systemd service
 * `sudo systemctl start energy-reader.service`
 

@@ -88,6 +88,23 @@ class SendTests(SenderTestCase):
         self.assertTrue(self.stop.is_set())
         self.assertTrue(self.sender.retry_data_queue.empty())
 
+    def test_unauthorized_can_pause_only_this_sender(self):
+        sender = self.make(dict(CONFIG, stop_on_unauthorized=False))
+        sender.unauthorized_pause = 0
+        self.post.return_value = response(401)
+        sender.send_data_to_api([{'n': 1}])
+        self.assertFalse(self.stop.is_set())
+        self.assertEqual(1, sender.retry_data_queue.qsize())
+
+    def test_retry_queue_respects_max_queue_size(self):
+        sender = self.make(dict(CONFIG, max_queue_size=2))
+        sender.store_messages_in_retry_queue([{'n': 1}, {'n': 2}, {'n': 3}])
+        self.assertEqual([{'n': 2}, {'n': 3}], [json.loads(i) for i in sender.retry_data_queue.items])
+
+    def test_limits_are_off_by_default(self):
+        self.assertIsNone(self.sender.max_queue_size)
+        self.assertTrue(self.sender.stop_on_unauthorized)
+
     def test_other_status_is_retried_later(self):
         self.post.return_value = response(500, {'error': 'x'})
         self.sender.send_data_to_api([{'n': 1}])

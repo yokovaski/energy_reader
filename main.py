@@ -59,7 +59,8 @@ class MainEnergyReader(threading.Thread):
         redis_queue_names = list(map(lambda c: c['name'], energy_portal_configs))
 
         read_handlers: list[ReadHandlerInterface] = [
-            RedisPusher(logger=self.create_logger('RedisPusher'), queue_names=redis_queue_names),
+            RedisPusher(logger=self.create_logger('RedisPusher'), queue_names=redis_queue_names,
+                        max_queue_sizes={c['name']: c.get('max_queue_size') for c in energy_portal_configs}),
         ]
 
         domoticz_pusher = None

@@ -50,6 +50,15 @@ class RedisPusherTests(unittest.TestCase):
         self.logger.error.assert_called_once()
         self.assertEqual(1, self.pusher.redis_queues[1].qsize())
 
+    def test_max_queue_size_per_portal(self):
+        pusher = redis_pusher.RedisPusher(self.logger, ['portal', 'test'], {'portal': None, 'test': 2})
+
+        for n in range(3):
+            pusher.handle_read({'solarNow': n, 'solarTotal': 0, 'allSolar': {}})
+
+        self.assertEqual(3, pusher.redis_queues[0].qsize())  # unlimited
+        self.assertEqual([1, 2], [json.loads(i)['solarNow'] for i in pusher.redis_queues[1].items])
+
     def test_name_and_last_run(self):
         self.assertEqual('RedisPusher', self.pusher.get_name())
         self.assertIsNone(self.pusher.seconds_since_last_run_time())

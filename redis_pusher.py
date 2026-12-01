@@ -9,8 +9,10 @@ from redis_queue import RedisQueue
 
 
 class RedisPusher(ReadHandlerInterface):
-    def __init__(self, logger: logging.Logger, queue_names):
+    def __init__(self, logger: logging.Logger, queue_names, max_queue_sizes=None):
         self.redis_queues = []
+        # Per portal name; None or missing means unlimited
+        self.max_queue_sizes = {f'queue:normal_{name}': size for name, size in (max_queue_sizes or {}).items()}
 
         for queue_name in queue_names:
             self.redis_queues.append(RedisQueue(f'normal_{queue_name}'))
@@ -26,7 +28,7 @@ class RedisPusher(ReadHandlerInterface):
 
         for redis_queue in self.redis_queues:
             try:
-                redis_queue.put(json.dumps(energy_data))
+                redis_queue.put(json.dumps(energy_data), self.max_queue_sizes.get(redis_queue.key))
             except Exception as e:
                 self.logger.error(f'Failed to put data in redis queue ({redis_queue.key})', exc_info=e)
 
