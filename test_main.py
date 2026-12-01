@@ -125,6 +125,7 @@ class RunTests(MainTestCase):
         sender.return_value.join.assert_called_once()
         redis.assert_called_once()
         self.assertEqual(['EZ'], redis.call_args[1]['queue_names'])
+        self.assertEqual({'EZ': None}, redis.call_args[1]['max_queue_sizes'])
         mocker_.assert_not_called()
         domoticz.assert_not_called()
 

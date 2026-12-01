@@ -42,6 +42,12 @@ class RedisQueueTests(unittest.TestCase):
     def test_put_pushes_right(self):
         self.queue.put('a')
         self.redis.rpush.assert_called_once_with('queue:normal', 'a')
+        self.redis.ltrim.assert_not_called()
+
+    def test_put_with_max_size_keeps_the_newest(self):
+        self.queue.put('a', max_size=3)
+        self.redis.rpush.assert_called_once_with('queue:normal', 'a')
+        self.redis.ltrim.assert_called_once_with('queue:normal', -3, -1)
 
     def test_blocking_get_returns_value_part(self):
         self.redis.blpop.return_value = ('queue:normal', b'a')
