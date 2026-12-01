@@ -1,0 +1,34 @@
+# Runs the unit tests with full coverage on every pull request and every push to master.
+# This check is required by master's branch protection, so a PR can only merge when it passes.
+#
+# Python 3.7 because that is what the Raspberry Pi Zero running energy_reader has (Raspbian buster).
+# GitHub's runners no longer ship 3.7, hence the container.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: python:3.7-slim
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install
+        # coverage 7.2.7 is the last release that supports Python 3.7
+        run: pip install --no-cache-dir -r requirements.txt coverage==7.2.7
+
+      - name: Test
+        run: coverage run -m unittest discover -p 'test_*.py'
+
+      - name: Coverage
+        # Every line and every branch (branch = True in .coveragerc) must be covered
+        run: coverage report --fail-under=100

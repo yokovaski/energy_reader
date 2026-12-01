@@ -71,7 +71,29 @@ class SetupTests(MainTestCase):
     def test_legacy_single_portal_config(self):
         r = self.make(api_url='https://old', key='k')
         del r.config['energy_portals']
-        self.assertEqual([{'name': 'default', 'api_url': 'https://old', 'key': 'k'}], r.get_energy_portal_configs())
+        self.assertEqual([{'name': 'default', 'enabled': True, 'api_url': 'https://old', 'key': 'k',
+                           'max_batch_size': 20}], r.get_energy_portal_configs())
+
+    def test_disabled_portals_are_left_out(self):
+        on = CONFIG['energy_portals'][0]
+        off = dict(on, name='off', enabled=False)
+        no_flag = {k: v for k, v in on.items() if k != 'enabled'}
+        r = self.make(energy_portals=[on, off, no_flag])
+        self.assertEqual([on, no_flag], r.get_energy_portal_configs())
+
+    def test_no_mqtt_section_means_no_publishers(self):
+        r = self.make()
+        del r.config['mqtt']
+        handlers = []
+        r.register_mqtt_publishers(handlers)
+        self.assertEqual([], handlers)
+
+    @mock.patch('main.MqttPublisher')
+    def test_disabled_mqtt_publisher_is_not_started_or_registered(self, publisher):
+        handlers = []
+        self.make(mqtt=[dict(CONFIG['mqtt'][0], enabled=False)]).register_mqtt_publishers(handlers)
+        publisher.assert_not_called()
+        self.assertEqual([], handlers)
 
     @mock.patch('main.EnergyPortalSender')
     def test_sender_per_portal(self, sender):
@@ -128,6 +150,21 @@ class RunTests(MainTestCase):
         self.assertEqual({'EZ': None}, redis.call_args[1]['max_queue_sizes'])
         mocker_.assert_not_called()
         domoticz.assert_not_called()
+
+    def test_disabled_portal_gets_no_queue_or_sender_and_does_not_shut_down(
+            self, redis, domoticz, reader, mocker_, mqtt, sender, sleep):
+        # Used to stop the application: the disabled sender thread ended at once and counted as dead
+        portals = [CONFIG['energy_portals'][0], dict(CONFIG['energy_portals'][0], name='off', enabled=False)]
+        r = self.make(energy_portals=portals)
+        r.validate_activity = mock.Mock()
+        sleep.side_effect = lambda _s: setattr(r, 'stop', True)
+
+        r.run()
+
+        self.assertEqual(['EZ'], redis.call_args[1]['queue_names'])
+        self.assertEqual(1, sender.call_count)
+        self.assertEqual('EZ', sender.call_args[1]['config']['name'])
+        sleep.assert_called_once_with(1)  # the loop ran instead of shutting down
 
     def test_local_mode_uses_mocker(self, redis, domoticz, reader, mocker_, mqtt, sender, _sleep):
         mocker_.return_value.is_alive.return_value = False
