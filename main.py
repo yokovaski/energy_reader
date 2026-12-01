@@ -146,16 +146,31 @@ class MainEnergyReader(threading.Thread):
         return logger
 
     def get_energy_portal_configs(self):
+        """The enabled portals. A disabled one gets no sender and no Redis queue at all: a sender thread
+        that ends at once would shut the application down, and a queue nobody reads keeps growing."""
         if 'energy_portals' not in self.config:
             return [
                 {
                     'name': 'default',
+                    'enabled': True,
                     'api_url': self.config['api_url'],
-                    'key': self.config['key']
+                    'key': self.config['key'],
+                    'max_batch_size': 20,
                 }
             ]
 
-        return self.config['energy_portals']
+        return self.enabled_only(self.config['energy_portals'], 'Energy portal')
+
+    def enabled_only(self, configs, kind):
+        enabled = []
+
+        for config in configs:
+            if config.get('enabled', True):
+                enabled.append(config)
+            else:
+                self.logger.info(f'{kind} {config["name"]} is disabled, skipping it')
+
+        return enabled
 
     def get_senders(self, energy_portal_configs):
         senders = []
@@ -168,7 +183,8 @@ class MainEnergyReader(threading.Thread):
         return senders
 
     def register_mqtt_publishers(self, read_handlers):
-        mqtt_configs = self.config['mqtt']
+        # A disabled publisher would still be handed every reading, into a queue nobody empties
+        mqtt_configs = self.enabled_only(self.config.get('mqtt', []), 'MQTT publisher')
 
         for config in mqtt_configs:
             publisher = MqttPublisher(stop_event=self.stop_sender_event, config=config,
